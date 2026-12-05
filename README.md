@@ -1,23 +1,19 @@
-# MVP Tournament Selector — Backend
+# Standalone Tournament Selector — Backend
 
-## Run
+This service powers the standalone selector. It does not log in to Globus and does not proxy tournament schedules through Globus.
+
+## Local run
 
 ```bash
 pip install -r requirements.txt
-uvicorn main:app --host 0.0.0.0 --port $PORT
+uvicorn main:app --reload
 ```
 
-Deploy this folder as the Railway service root. Keep `TELEGRAM_BOT_TOKEN` in Railway Variables; it is optional for the HTTP API and must not be committed to source control.
+## API
 
-## Source structure
+- `POST /api/direct-tournaments` reads the selected room schedules directly. The first public-page adapters are GGPoker and WPN.
+- Profile endpoints keep saved grids, notes, balances, and session history under a browser-generated standalone profile ID.
 
-- `main.py` — ASGI app, CORS, health endpoint, Telegram bot startup and router registration. The `main:app` entry point remains unchanged for deployment compatibility.
-- `selector_backend/config.py` — site URLs, room IDs, TLS and logging configuration.
-- `selector_backend/models.py` — request schemas.
-- `selector_backend/state.py` — in-memory authenticated sessions, MFA state and site-selection cleanup.
-- `selector_backend/storage.py` — JSON database paths, loading and atomic writes.
-- `selector_backend/auth.py` — automatic GlobusGo/GlobusMVP login, site selection and MFA endpoints.
-- `selector_backend/profile.py` — presets, settings, notes, history, grid and bankroll endpoints.
-- `selector_backend/tournaments.py` — room ID mapping and tournament scraping.
+The GGPoker, iPoker, Pokerdom, CoinPoker, and WPN filters are present. Complete current schedules for iPoker, Pokerdom, and CoinPoker still need room-lobby data sources.
 
-All existing API routes remain under the same `/api/...` paths. GlobusGo profile keys remain unchanged; GlobusMVP data continues to use its own namespace.
+Set `CORS_ORIGINS` to the standalone frontend origin when deploying this service. No production service or deployment is changed by this branch.
