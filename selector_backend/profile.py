@@ -9,7 +9,7 @@ from .storage import (db_lock, save_json_db, PRESETS_FILE, SETTINGS_FILE, NOTES_
 
 router = APIRouter()
 
-# === ПРОФИЛЬ (Шаблоны, Настройки, Заметки, Статистика, Сетка, Балансы) ===
+# Profile data: presets, settings, notes, history, grids and balances.
 @router.post("/api/get_presets")
 def get_presets(req: BaseAuthReq):
     return {"status": "success", "presets": user_presets.get(get_user(req.session_token), [])}
