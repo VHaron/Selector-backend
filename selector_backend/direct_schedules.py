@@ -190,6 +190,8 @@ def _fetch_room(room: str, window_start: datetime, window_end: datetime) -> tupl
         elif room == "WPN":
             data = _wpn_schedule(window_start, window_end)
         else:
+            if room == "iPoker":
+                return [], {"room": room, "status": "needs_lobby_source", "message": "RedStar Poker lists its tournament schedule only in the client. A reliable local lobby data adapter is not connected yet."}
             return [], {"room": room, "status": "needs_lobby_source", "message": "A complete current schedule was not confirmed on a public official page; a room-lobby source is needed."}
         return data, {"room": room, "status": "partial", "count": len(data), "message": "This adapter reads the room's public schedule page; full live-lobby coverage is not yet confirmed."}
     except Exception as exc:
