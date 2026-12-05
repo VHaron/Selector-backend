@@ -1,6 +1,6 @@
 from typing import Any, Dict, List
 from pydantic import BaseModel, Field
-from .config import ROOMS
+
 
 class BaseAuthReq(BaseModel):
     session_token: str
