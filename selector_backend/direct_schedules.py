@@ -83,12 +83,13 @@ def _money(value: str) -> tuple[str, str]:
 
 def _tournament(room: str, name: str, start_at: datetime, buyin: str, gtd: str, details: str = "") -> dict[str, str]:
     amount, currency = _money(buyin)
+    gtd_amount = _money(gtd)[0] if gtd else "не задано"
     return {
         "id": f"{room.lower()}_{start_at.isoformat()}_{name}".replace(" ", "_"),
         "source": room.lower(), "room": room, "name": name, "priority": "",
         "buyin": amount, "currency": currency, "time_start": start_at.isoformat(),
         "start_at": start_at.isoformat(), "timezone": "UTC", "roi_str": "",
-        "gtd": gtd, "afs": "", "duration": "", "ev_mtt": "",
+        "gtd": gtd_amount, "afs": "", "duration": "", "ev_mtt": "",
         "day_week": start_at.strftime("%a"), "details": details,
     }
 
@@ -125,7 +126,11 @@ def _ggpoker_schedule(start_date: date, end_date: date) -> list[dict[str, str]]:
             event_time = datetime.strptime(clock, "%H:%M").time()
         except ValueError:
             continue
-        days = _weekday_tokens(_value(cells, day_idx)) if day_idx is not None else set(range(7))
+        day_label = _value(cells, day_idx) if day_idx is not None else ""
+        days = _weekday_tokens(day_label) if day_idx is not None else set(range(7))
+        if len(days) == 2 and any(separator in day_label for separator in ("-", "–", "—")):
+            first, last = sorted(days)
+            days = set(range(first, last + 1))
         if not days:
             days = set(range(7))
         current = start_date
