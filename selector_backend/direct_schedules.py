@@ -88,7 +88,7 @@ def _money(value: str) -> tuple[str, str]:
 
 def _tournament(room: str, name: str, start_at: datetime, buyin: str, gtd: str, details: str = "") -> dict[str, str]:
     amount, currency = _money(buyin)
-    gtd_amount = _money(gtd)[0] if gtd else "не задано"
+    gtd_amount = re.sub(r"^[^0-9]*", "", gtd.strip()) if re.search(r"[0-9]", gtd) else "не задано"
     return {
         "id": f"{room.lower()}_{start_at.isoformat()}_{name}".replace(" ", "_"),
         "source": room.lower(), "room": room, "name": name, "priority": "",
@@ -191,7 +191,7 @@ def _fetch_room(room: str, window_start: datetime, window_end: datetime) -> tupl
             data = _wpn_schedule(window_start, window_end)
         else:
             return [], {"room": room, "status": "needs_lobby_source", "message": "A complete current schedule was not confirmed on a public official page; a room-lobby source is needed."}
-        return data, {"room": room, "status": "ok", "count": len(data)}
+        return data, {"room": room, "status": "partial", "count": len(data), "message": "This adapter reads the room's public schedule page; full live-lobby coverage is not yet confirmed."}
     except Exception as exc:
         return [], {"room": room, "status": "unavailable", "message": str(exc)}
 
