@@ -1,6 +1,7 @@
 import threading
 import time
 import requests
+from uuid import UUID
 from fastapi import HTTPException
 
 sessions: dict[str, requests.Session] = {}
@@ -47,6 +48,12 @@ def _cleanup_expired_site_selections():
 
 
 def get_user(token: str):
+    if token and token.startswith("standalone:"):
+        try:
+            return f"standalone:{UUID(token.split(':', 1)[1])}"
+        except (ValueError, AttributeError):
+            raise HTTPException(status_code=401, detail="Недействительный локальный профиль.")
+
     with auth_state_lock:
         if token not in sessions:
             raise HTTPException(status_code=401, detail="Сессия не найдена.")
