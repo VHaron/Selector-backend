@@ -28,7 +28,7 @@ def get_settings(req: BaseAuthReq):
     u_settings = user_settings.get(get_user(req.session_token), {})
     return {
         "status": "success",
-        "selected_rooms": u_settings.get("selected_rooms", list(ROOMS.values())),
+        "selected_rooms": u_settings.get("selected_rooms", ["246", "247", "252", "264", "265"]),
         "active_formats": u_settings.get("active_formats", {"isPko": True, "isFreezeout": True, "isTurbo": True}),
         "is_compact": u_settings.get("is_compact", False),
         "sort_order": u_settings.get("sort_order", "time")
