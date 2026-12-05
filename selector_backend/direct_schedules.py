@@ -21,18 +21,23 @@ class DirectScheduleRequest(BaseModel):
     date_to: str = ""
 
 
-def _parse_date(value: str, fallback: date) -> date:
+def _parse_datetime(value: str, fallback: datetime) -> datetime:
     if not value:
         return fallback
     try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00")).date()
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
         for pattern in ("%d.%m.%Y", "%Y-%m-%d %H:%M:%S"):
             try:
-                return datetime.strptime(value, pattern).date()
+                parsed = datetime.strptime(value, pattern).replace(tzinfo=timezone.utc)
+                break
             except ValueError:
                 pass
-    return fallback
+        else:
+            return fallback
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
 
 
 def _headers() -> dict[str, str]:
@@ -104,7 +109,7 @@ def _weekday_tokens(value: str) -> set[int]:
     return found
 
 
-def _ggpoker_schedule(start_date: date, end_date: date) -> list[dict[str, str]]:
+def _ggpoker_schedule(window_start: datetime, window_end: datetime) -> list[dict[str, str]]:
     soup = _get_soup(GG_SCHEDULE_URL)
     rows = _find_schedule_table(soup, ("event", "buy-in", "gtd"))
     headers = _text_cells(rows[0])
@@ -133,16 +138,17 @@ def _ggpoker_schedule(start_date: date, end_date: date) -> list[dict[str, str]]:
             days = set(range(first, last + 1))
         if not days:
             days = set(range(7))
-        current = start_date
-        while current <= end_date:
+        current = window_start.date()
+        while current <= window_end.date():
             if current.weekday() in days:
-                start_at = datetime.combine(current, event_time, tzinfo=timezone.utc)
-                result.append(_tournament("GGPoker", name, start_at, _value(cells, buyin_idx), _value(cells, gtd_idx)))
+                scheduled_at = datetime.combine(current, event_time, tzinfo=timezone.utc)
+                if window_start <= scheduled_at <= window_end:
+                    result.append(_tournament("GGPoker", name, scheduled_at, _value(cells, buyin_idx), _value(cells, gtd_idx)))
             current += timedelta(days=1)
     return result
 
 
-def _wpn_schedule(start_date: date, end_date: date) -> list[dict[str, str]]:
+def _wpn_schedule(window_start: datetime, window_end: datetime) -> list[dict[str, str]]:
     soup = _get_soup(WPN_SCHEDULE_URL)
     rows = _find_schedule_table(soup, ("date", "tournament", "buy-in"))
     headers = _text_cells(rows[0])
@@ -164,7 +170,7 @@ def _wpn_schedule(start_date: date, end_date: date) -> list[dict[str, str]]:
                 break
             except ValueError:
                 pass
-        if parsed is None or not start_date <= parsed.date() <= end_date:
+        if parsed is None or not window_start <= parsed <= window_end:
             continue
         result.append(_tournament("WPN", name, parsed, _value(cells, buyin_idx), "", _value(cells, detail_idx)))
     return result
@@ -177,12 +183,12 @@ ROOM_ALIASES = {
 }
 
 
-def _fetch_room(room: str, start_date: date, end_date: date) -> tuple[list[dict[str, str]], dict[str, Any]]:
+def _fetch_room(room: str, window_start: datetime, window_end: datetime) -> tuple[list[dict[str, str]], dict[str, Any]]:
     try:
         if room == "GGPoker":
-            data = _ggpoker_schedule(start_date, end_date)
+            data = _ggpoker_schedule(window_start, window_end)
         elif room == "WPN":
-            data = _wpn_schedule(start_date, end_date)
+            data = _wpn_schedule(window_start, window_end)
         else:
             return [], {"room": room, "status": "needs_lobby_source", "message": "A complete current schedule was not confirmed on a public official page; a room-lobby source is needed."}
         return data, {"room": room, "status": "ok", "count": len(data)}
@@ -192,17 +198,17 @@ def _fetch_room(room: str, start_date: date, end_date: date) -> tuple[list[dict[
 
 @router.post("/api/direct-tournaments")
 def fetch_direct_tournaments(request: DirectScheduleRequest):
-    today = datetime.now(timezone.utc).date()
-    start_date = _parse_date(request.date_from, today)
-    end_date = _parse_date(request.date_to, start_date + timedelta(days=7))
-    if end_date < start_date:
-        start_date, end_date = end_date, start_date
+    now = datetime.now(timezone.utc)
+    window_start = _parse_datetime(request.date_from, now)
+    window_end = _parse_datetime(request.date_to, window_start + timedelta(days=7))
+    if window_end < window_start:
+        window_start, window_end = window_end, window_start
     selected = list(dict.fromkeys(ROOM_ALIASES.get(room.strip().lower(), room.strip()) for room in request.rooms))
     supported_rooms = set(ROOM_NAMES)
     results: list[dict[str, str]] = []
     statuses: list[dict[str, Any]] = []
     with ThreadPoolExecutor(max_workers=4) as executor:
-        futures = {executor.submit(_fetch_room, room, start_date, end_date): room for room in selected if room in supported_rooms}
+        futures = {executor.submit(_fetch_room, room, window_start, window_end): room for room in selected if room in supported_rooms}
         for future in as_completed(futures):
             data, status = future.result()
             results.extend(data)
