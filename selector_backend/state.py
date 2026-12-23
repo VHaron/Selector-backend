@@ -48,6 +48,8 @@ def _cleanup_expired_site_selections():
 
 def get_user(token: str):
     with auth_state_lock:
+        if token in session_mfa_url:
+            raise HTTPException(status_code=401, detail="Завершите двухфакторную авторизацию.")
         if token not in sessions:
             raise HTTPException(status_code=401, detail="Сессия не найдена.")
         username = session_to_user.get(token)

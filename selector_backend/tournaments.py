@@ -3,7 +3,7 @@ from bs4 import BeautifulSoup
 from fastapi import APIRouter, HTTPException
 from .config import SITE_BASES, ROOMS
 from .models import FiltersRequest
-from .state import sessions, session_to_site, auth_state_lock
+from .state import get_user, sessions, session_to_site, auth_state_lock
 
 router = APIRouter()
 
@@ -86,6 +86,7 @@ def _resolve_room_ids(soup: BeautifulSoup, requested_ids: list[str], site: str) 
 # === ТУРНИРЫ ===
 @router.post("/api/tournaments")
 def fetch_tournaments(filters: FiltersRequest):
+    get_user(filters.session_token)
     with auth_state_lock:
         user_session = sessions.get(filters.session_token)
         site = session_to_site.get(filters.session_token, "globusgo")

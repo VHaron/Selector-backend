@@ -4,7 +4,7 @@ import requests
 from bs4 import BeautifulSoup
 from fastapi import APIRouter, HTTPException
 from .config import SITE_BASES, UPSTREAM_TLS_VERIFY
-from .models import LoginRequest, SiteSelectionRequest, MFARequest
+from .models import BaseAuthReq, LoginRequest, SiteSelectionRequest, MFARequest
 from .state import (sessions, session_to_user, session_to_site, session_mfa_url, site_selection_groups,
                     auth_state_lock, _close_session_token, _cleanup_expired_site_selections)
 
@@ -42,10 +42,14 @@ def _try_site_login(req: LoginRequest, site: str):
             allow_redirects=True,
             timeout=25,
         )
+        post_response.raise_for_status()
+        if not post_response.url.startswith(base + "/"):
+            user_session.close()
+            return None
         final_url = post_response.url.lower()
         page = BeautifulSoup(post_response.text, "html.parser")
         login_form_still_visible = bool(page.find("input", {"name": "LoginForm[password]"}))
-        if "/site/login" in final_url and login_form_still_visible:
+        if login_form_still_visible:
             user_session.close()
             return None
 
@@ -192,9 +196,13 @@ def verify_mfa(req: MFARequest):
     if not user_session:
         raise HTTPException(status_code=401, detail="Сессия авторизации истекла. Войдите заново.")
     base = SITE_BASES[site]
-    mfa_url = mfa_url or f"{base}/site/mfa-verify"
+    if not mfa_url or not mfa_url.startswith(base + "/"):
+        raise HTTPException(status_code=401, detail="Нет ожидающего подтверждения.")
     try:
         response = user_session.get(mfa_url, timeout=25)
+        response.raise_for_status()
+        if not response.url.startswith(base + "/"):
+            raise HTTPException(status_code=401, detail="Повторите вход.")
         csrf_value = _csrf_from_page(response.text)
         mfa_soup = BeautifulSoup(response.text, "html.parser")
         otp_input = next((field for field in mfa_soup.find_all("input")
@@ -206,6 +214,9 @@ def verify_mfa(req: MFARequest):
             allow_redirects=True,
             timeout=25,
         )
+        post_response.raise_for_status()
+        if not post_response.url.startswith(base + "/") or BeautifulSoup(post_response.text, "html.parser").find("input", {"name": [otp_field_name, "LoginForm[password]"]}):
+            raise HTTPException(status_code=401, detail="Подтверждение не пройдено.")
         if "mfa" in post_response.url.lower() or "otp" in post_response.url.lower():
             raise HTTPException(status_code=401, detail="Неверный код 2FA")
         if "/site/login" in post_response.url.lower():
@@ -218,3 +229,8 @@ def verify_mfa(req: MFARequest):
         raise HTTPException(status_code=502, detail=f"Ошибка проверки 2FA на {site}: {str(e)}")
 
 
+
+@router.post("/api/logout")
+def logout(req: BaseAuthReq):
+    _close_session_token(req.session_token)
+    return {"status": "success"}

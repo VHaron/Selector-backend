@@ -65,7 +65,22 @@ class SaveNotesRequest(BaseAuthReq):
     notes: dict
 
 
+class TournamentResult(BaseModel):
+    room: str
+    name: str
+    cost: float
+    cash: float
+    re: int = Field(ge=0)
+    minutes: int = Field(ge=0)
+
+
+class TerminalRequest(BaseAuthReq):
+    key: str = Field(pattern=r"^(mvp\.limits|mvp\.profiles|terminal-live|density)$")
+    value: dict | str | None = None
+
+
 class SessionData(BaseModel):
+    results: list[TournamentResult] = Field(default_factory=list)
     id: str
     date: str
     total_buyin: float
